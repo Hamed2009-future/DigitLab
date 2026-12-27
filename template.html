@@ -1,0 +1,54 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>DigitLab · Learn by editing pixels</title>
+<style>
+body{font:17px/1.5 system-ui;color:#21203b;background:#f5f4fc;margin:4% auto;max-width:1020px;padding:0 5%}header{color:#5d41b2;font-weight:bold;letter-spacing:.12em}h1{font-size:clamp(36px,5vw,60px);line-height:1.1;letter-spacing:-.045em;margin:24px 0 10px}p{max-width:730px}section{display:flex;gap:32px;flex-wrap:wrap;align-items:center;background:white;padding:4%;border-radius:22px;margin:24px 0}figure{margin:0}figure,aside{flex:1 1 205px}canvas{display:block;width:100%;max-width:280px;touch-action:none;border-radius:12px}button,select{font:inherit;border:1px solid #cbc7dd;border-radius:8px;padding:9px 12px;background:white;color:inherit;cursor:pointer;margin:4px 0;max-width:100%}button:hover,button[aria-pressed=true]{background:#563ec1;color:white}h2{font-size:22px}small{color:#605a78}#result{font-size:30px;font-weight:bold;color:#563ec1}meter{width:60%;accent-color:#563ec1}a{color:#5333a5}td,th{text-align:center;padding:5px;font-variant-numeric:tabular-nums}table{border-spacing:3px;width:100%}details{overflow:auto}summary{cursor:pointer;font-weight:bold}
+</style>
+<header>DIGITLAB　/　CLASSROOM EXPERIMENT</header>
+<h1>When does a 1 become a 2?</h1>
+<p>Compare a handwritten digit with ten average images. Edit a pixel and watch the closest match change. Can you correct the model’s mistake with just one stroke?</p>
+<label>Test image <select id="sample"></select></label> <button id="reset">Restore</button>
+<section><figure><h2>Your input</h2><canvas width=320 height=320 id="pad" aria-label="Editable digit grid. Use arrow keys and space to draw." tabindex=0></canvas>
+<button id="ink" aria-pressed=true>Draw</button> <button id="rub" aria-pressed=false>Erase</button> <button id="clear">Clear</button></figure>
+<figure><h2 id="match">Closest average</h2><canvas width=320 height=320 id="avg" aria-label="Average image for predicted class"></canvas><p id="result" aria-live=polite></p></figure>
+<aside><h2>Nearest classes</h2><div id="rank"></div><p><small>Shorter bars mean smaller distances. These are distances in pixel space, not probabilities.</small></p><strong id="truth"></strong></aside></section>
+<details open><summary>Test results · 401 of 450 correct</summary>
+<p>Rows show true labels, columns show predictions. Six handwritten ones were classified as twos. Six eights were classified as ones.</p>
+<table id="matrix" aria-label="Confusion matrix"></table></details>
+<h2>How the comparison works</h2><p>Average the training images for each digit. For each average, square the 64 pixel differences, sum them and take the square root. The shortest distance wins. A shift of one pixel can matter even when a person still sees the same digit.</p>
+<small>Data · <a href="https://doi.org/10.24432/C50P49">UCI Optical Recognition of Handwritten Digits</a> via scikit-learn · CC BY 4.0. Samples and computed averages. Your edits stay in this tab.</small>
+<script>
+const {examples,centers,matrix}=MODEL_HERE
+const $=id=>document.getElementById(id),pad=$('pad'),sample=$('sample')
+let pixels,paint=16,edited=false,cursor=0
+examples.forEach(([a,b],i)=>sample.add(new Option(a+' · '+(a===b?'correct':'mistake'),i)))
+sample.value=examples.findIndex(e=>e[0]===1&&e[1]===2)
+function render(canvas,values){
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#19172c';ctx.fillRect(0,0,320,320)
+ values.forEach((v,i)=>{ctx.fillStyle='rgba(180,162,255,'+(.05+.95*v/16)+')';ctx.fillRect(i%8*40+1,Math.floor(i/8)*40+1,38,38)})
+ if(canvas===pad&&document.activeElement===pad){ctx.strokeStyle='white';ctx.lineWidth=2;ctx.strokeRect(cursor%8*40+2,Math.floor(cursor/8)*40+2,36,36)}
+}
+function predict(){
+ render(pad,pixels)
+ const ranks=centers.map((c,i)=>[i,Math.hypot(...c.map((v,k)=>v-pixels[k]))]).sort((a,b)=>a[1]-b[1])
+ const blank=!pixels.some(Boolean),winner=ranks[0][0]
+ render($('avg'),blank?pixels:centers[winner])
+ $('result').textContent=blank?'Draw a digit':'Prediction '+winner
+ $('truth').textContent=edited?'Edited input · no label':'True label '+examples[sample.value][0]
+ $('rank').innerHTML=blank?'':ranks.slice(0,4).map(([i,d])=>'<p>'+i+' <meter min=0 max=128 value="'+d+'"></meter> '+d.toFixed(1)+'</p>').join('')
+}
+function reset(){pixels=examples[sample.value][2].slice();edited=false;predict()}
+sample.onchange=$('reset').onclick=reset
+$('clear').onclick=()=>{pixels.fill(0);edited=true;predict()}
+for(const [id,v] of [['ink',16],['rub',0]])$(id).onclick=()=>{paint=v;$('ink').setAttribute('aria-pressed',v===16);$('rub').setAttribute('aria-pressed',v===0)}
+function mark(){pixels[cursor]=paint;edited=true;predict()}
+function touch(e){
+ const r=pad.getBoundingClientRect(),cell=n=>Math.min(7,Math.max(0,Math.floor(n*8)))
+ cursor=8*cell((e.clientY-r.top)/r.height)+cell((e.clientX-r.left)/r.width);mark()
+}
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);touch(e)}
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId)&&e.buttons)touch(e)}
+pad.onfocus=pad.onblur=predict
+pad.onkeydown=e=>{const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-8,ArrowDown:8,' ':0}[e.key];if(step===undefined)return;e.preventDefault();cursor=(cursor+step+64)%64;if(step)predict();else mark()}
+$('matrix').innerHTML='<tr><th>↓ / →</th>'+matrix.map((_,i)=>'<th>'+i+'</th>').join('')+'</tr>'+matrix.map((row,i)=>'<tr><th>'+i+'</th>'+row.map((v,j)=>'<td style="background:'+(v?(i===j?'#dcd6ff':'#ffd9c2'):'#efedf6')+'">'+v+'</td>').join('')+'</tr>').join('')
+reset()
+</script></html>
