@@ -1,5 +1,7 @@
 # DigitLab
 
+[Download the offline app](https://github.com/Hamed2009-future/DigitLab/raw/refs/heads/main/index.html) · Save the HTML file and open it in your browser.
+
 An offline classroom activity about classification errors. Open **index.html**, inspect a misclassified 1, then erase or add pixels. Compare the nearest classes and restore the original. Use arrow keys and space on the grid or draw with a pointer. No login, camera or uploads.
 
 ## Experiment
